@@ -1,94 +1,184 @@
-# Class-Conditional DDPM Digit Generator (MNIST)
+# Diffusion Models in the Browser: Faces and Digits
 
-[![arXiv](https://img.shields.io/badge/arXiv-2006.11239-B31B1B.svg)](https://arxiv.org/pdf/2006.11239)
+[![Live demo](https://img.shields.io/badge/Live_demo-open-D3A40E.svg)](https://raj-neelam.github.io/Image-Generation-Using-Diffution-model/)
+[![DDPM paper](https://img.shields.io/badge/arXiv-2006.11239-B31B1B.svg)](https://arxiv.org/abs/2006.11239)
+[![DPM-Solver++ paper](https://img.shields.io/badge/arXiv-2211.01095-B31B1B.svg)](https://arxiv.org/abs/2211.01095)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-An interactive, browser-based implementation of a **Class-Conditional Denoising Diffusion Probabilistic Model (DDPM)** trained on the MNIST dataset. The model generates digits from 0 to 9 step-by-step, starting from pure random noise.
+Two **Denoising Diffusion Probabilistic Models (DDPM)** written and trained from scratch in PyTorch, exported to **ONNX**, and running entirely in your browser. One makes 128 × 128 faces, the other makes the handwritten digit you ask for. Both start from pure random noise.
+
+### **[Try it now](https://raj-neelam.github.io/Image-Generation-Using-Diffution-model/)**
+
+There is nothing to install and no server behind it. The page downloads the model once and runs it on your own device.
+
+![Generating faces and digits in the web app](./data/demo.gif)
 
 ---
 
-### **[Try the Interactive Web App Now](https://raj-neelam.github.io/Image-Generation-Using-Diffution-model/)**
+## Denoising Diffusion in Action
+
+Training adds noise to images step by step until only noise is left (the forward process). The network learns to predict that noise, so it can be removed again, one step at a time (the reverse process).
+
+Here six faces appear in 8 steps. The top row is the image being denoised, and the bottom row is what the network thinks the finished image will be:
+
+![Six faces being denoised in 8 steps](./data/faces_8_steps.gif)
+
+The original 1000-step process, from $t = 1000$ down to $t = 0$:
+
+| Male face | Female face | Digit `3` | Digit `5` |
+| :---: | :---: | :---: | :---: |
+| <img src="./data/Male.gif" alt="Generating a male face" width="200"> | <img src="./data/Female.gif" alt="Generating a female face" width="200"> | <img src="./data/3_output.gif" alt="Generating the digit 3" width="200"> | <img src="./data/5_output.gif" alt="Generating the digit 5" width="200"> |
+
+### Generated faces
+
+32 consecutive results at 8 steps, not hand-picked:
+
+![Grid of 32 generated faces](./data/faces_grid.png)
+
+### Generated digits
+
+10 samples for each digit from 0 to 9:
+
+![10x10 grid of generated digits](./data/grid.png)
 
 ---
 
-##  Denoising Diffusion in Action
+## From 15 Minutes to 5 Seconds per Face
 
-Denoising Diffusion Probabilistic Models (DDPM) work by first adding noise to an image step-by-step (Forward Process) until it becomes pure white noise. The neural network is trained to reverse this process, predicting and removing the noise at each step to reconstruct the target image (Reverse Process).
+The first version of the page called the network 1000 times for every face. On a 4-core test machine without a graphics card that took about 15 minutes. The same trained weights now need about 5 seconds there, with no retraining.
 
-Below are animations showing the step-by-step denoising process (from $t = 1000$ down to $t = 0$) for generating digits **3** and **5**:
+| | First version | Now |
+| :--- | :--- | :--- |
+| **Network calls per image** | 1000 | 8 |
+| **Sampler** | DDPM | DPM-Solver++ (2M, stochastic) |
+| **Face model download** | 95 MB | 24 MB |
+| **Runs on** | One processor thread | Graphics card (WebGPU), or several processor threads |
 
-| Generating Male Image | Generating Female Image |
-| :---: | :---: |
-| <img src="./data/Male.gif" alt="Generating Male" width="400" height="400"> | <img src="./data/Female.gif" alt="Generating Female" width="400" height="400"> |
+- **Fewer, larger steps.** DPM-Solver++ corrects each step with the prediction from the previous one, so it can move much further at a time.
+- **No time spent on pure noise.** After the first call, the sampler skips the timesteps where the image is still almost only noise, and spends its calls where the face takes shape.
+- **8-bit weights.** The face weights are stored as 8-bit integers and turned back into 32-bit floats when the model loads. The output of the network changes by about 0.2%. Fewer than 8 bits visibly changed the faces, so it stops there.
 
-| Generating Digit `3` | Generating Digit `5` |
-| :---: | :---: |
-| <img src="./data/3_output.gif" alt="Generating 3" width="400" height="400"> | <img src="./data/5_output.gif" alt="Generating 5" width="400" height="400"> |
+### How few steps are enough?
+
+Each column starts from the same noise:
+
+![The same faces made with 8, 6, 5, 4 and 3 steps](./data/steps_compare.png)
+
+| Steps | 20, without skipping | 14 | **8** | 6 | 5 | 4 | 3 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Distance to real training faces** (lower is better) | 51 | 32 | **23** | 19 | 30 | 81 | broken |
+
+Quality holds down to 6 steps, starts to slip at 5 and is clearly worse at 4. The page uses 8 to stay on the safe side, and also offers 6, 14 and the original 1000.
+
+<sub>Distance: kernel distance between 48 generated and 48 training images, summed over six feature levels of the face U-Net itself. It is useful for comparing rows here, not for comparing with FID or KID scores from papers.</sub>
 
 ---
 
-##  Model Architecture
+## Model Architecture
 
-The neural network uses a **U-Net architecture with Self-Attention** at the bottleneck, conditioned on both the diffusion timestep $t$ and the target class label (digit 0-9).
+Both models are **U-Nets with self-attention** that take a noisy image and the timestep $t$, and predict the noise.
+
+| | Digits | Faces |
+| :--- | :--- | :--- |
+| **Output** | 28 × 28, grayscale | 128 × 128, colour |
+| **Condition** | Timestep and digit (0 to 9) | Timestep |
+| **Parameters** | 3.2 million | 23.5 million |
+| **Channels** | 64, 128, 256 | 64, 128, 256, 512 |
+| **Self-attention** | Bottleneck | 32 × 32, 16 × 16 and bottleneck |
+| **Noise schedule** | Linear, 1000 steps | Linear, 1000 steps |
+| **Training data** | MNIST | 4,630 AI-generated faces |
+| **Epochs** | 100 | 150 |
+
+The digit model:
 
 ![Model Architecture](./data/architecture.png)
 
-### Key Architectural Features:
+### Key Architectural Features
 - **Encoder:** Downsamples the image features using 2D convolutions, max-pooling, and Group Normalization.
 - **Bottleneck with Self-Attention:** A multi-head self-attention layer helps capture global context and relationships across pixels.
-- **Conditioning Injection:** Timestep embeddings (via `nn.Embedding`) and class label embeddings (via `nn.Embedding`) are summed together and projected to match the bottleneck channels, then added directly to inject target information.
-- **Decoder:** Upsamples the features back to $28 \times 28$ pixels using ConvTranspose2d.
+- **Conditioning Injection:** In the digit model, timestep and class label embeddings (via `nn.Embedding`) are summed, projected to match the bottleneck channels, and added there. In the face model, the timestep embedding is added inside every residual block.
+- **Decoder:** Upsamples the features back to the image size using ConvTranspose2d.
 - **Skip Connections:** Connects the encoder feature maps directly to the decoder to preserve fine-grained spatial details.
 
 ---
 
-##  Generated Digits (10x10 Grid)
+## How the Web App Works
 
-Below is a grid of 100 generated digits ($10 \times 10$, with 10 samples per digit class from 0 to 9), demonstrating the model's ability to generate distinct, high-quality digits conditioned on user input:
+```mermaid
+flowchart LR
+    A[PyTorch checkpoint] -->|onxx_converter| B[ONNX model]
+    B -->|optimize_onnx| C[Small ONNX model]
+    C --> D[ONNX Runtime Web<br/>in a background worker]
+    D -->|WebGPU| E[Graphics card]
+    D -->|WebAssembly| F[Processor]
+```
 
-![10x10 Generated Grid](./data/grid.png)
+It is a plain static site, so GitHub Pages can host it as it is: **Settings → Pages → Deploy from a branch → main, / (root)**. ONNX Runtime Web is included in the repository, so the page does not depend on any other site.
 
 ---
 
-## 📂 File Directory Structure
-
-Here is a guide to what each file in this repository is responsible for:
+## File Directory Structure
 
 | File / Folder | Description |
 | :--- | :--- |
-| **`index.html`** | Interactive web UI that loads the ONNX model and runs the denoising process directly in your browser. |
-| **`ddpm_script.py`** | PyTorch training script. Downloads MNIST, initializes the model, runs the training loop, and saves model checkpoints. |
-| **`onxx_converter.py`** | Script to export the PyTorch checkpoints into a single, browser-friendly ONNX model and generate the noise schedule parameters. |
-| **`Model_architecture/`** | Directory containing different model architectures: |
-| ├── **`DDPM_unnet_attntion.py`** | U-Net with Self-Attention at the bottleneck (default model). |
-| ├── **`DDPM_unet.py`** | Standard U-Net architecture without attention. |
-| └── **`DDPM_cnn.py`** | Simple CNN-based architecture. |
-| **`image_noise.ipynb`** | Jupyter notebook containing interactive visualizations of the forward/reverse noise processes. |
-| **`noise_schedule.json`** | Pre-computed cosine/linear beta schedule variables used by the browser application. |
-| **`ddpm_mnist.onnx`** | The exported ONNX format of the trained model, optimized for browser execution. |
-| **`Models/`** | Folder where PyTorch model checkpoints (`.pt`) are saved during training. |
-| **`data/`** | Directory containing the MNIST dataset and visual assets (GIFs, architecture diagram). |
+| **`index.html`** | The web app. |
+| **`frontend/`** | Its styles, font and scripts: |
+| ├── **`js/sampler.js`** | The sampling maths: the original DDPM loop and the fast sampler. |
+| ├── **`js/engine.worker.js`** | Loads the ONNX models and runs them in the background. |
+| ├── **`js/app.js`** | Page logic. |
+| ├── **`vendor/onnxruntime/`** | ONNX Runtime Web 1.31.1. |
+| └── **`build_offline.py`** | Optional: lets `index.html` open by double-click. |
+| **`coi-serviceworker.js`** | Lets the browser use several processor threads when there is no usable graphics card. |
+| **`ddpm_script.py`** | Training script for digits. Downloads MNIST and saves checkpoints. |
+| **`ddpm_face_script.py`** | Training script for faces. |
+| **`image_noise.ipynb`** | Notebook with visualizations of the forward and reverse noise processes. |
+| **`Model_architecture/`** | The networks: |
+| ├── **`DDPM_unet_face.py`** | U-Net with residual blocks and attention, for faces. |
+| ├── **`DDPM_unnet_attntion.py`** | U-Net with self-attention at the bottleneck, for digits. |
+| ├── **`DDPM_unet.py`** | Standard U-Net without attention. |
+| └── **`DDPM_cnn.py`** | Simple CNN. |
+| **`Models/`** | Checkpoints and exported models: |
+| ├── **`onxx_converter.py`**, **`onxx_converter_face.py`** | Export a checkpoint to ONNX and write its noise schedule. |
+| ├── **`optimize_onnx.py`** | Makes the small copies that the web app loads. |
+| ├── **`ddpm_mnist.onnx`**, **`ddpm_face.onnx`** | The full exports. |
+| ├── **`ddpm_mnist_fp16.onnx`**, **`ddpm_face_int8.onnx`** | The small copies. |
+| └── **`noise_schedule.json`**, **`face_noise_schedule.json`** | Pre-computed linear noise schedules. |
+| **`data/`** | Datasets and the images in this README. |
 
 ---
 
-## How to Use
+## Train Your Own
 
-### 1. Training the Model (PyTorch)
-If you want to train the model from scratch on the MNIST dataset:
+### 1. Train
 ```bash
-python ddpm_script.py
+python ddpm_script.py        # digits, downloads MNIST by itself
+python ddpm_face_script.py   # faces
 ```
-This script will:
-- Download the MNIST dataset under `data/`.
-- Train the U-Net with Attention model.
-- Save model checkpoints in the `Models/` directory after each epoch.
+For faces, first download the [Human Faces Dataset](https://www.kaggle.com/datasets/kaustubhdhote/human-faces-dataset) into `data/Human-Faces-Dataset/`. Both scripts save a checkpoint in `Models/` after each epoch.
 
-### 2. Exporting to ONNX
-To prepare the trained model for the browser:
-1. Ensure you have a checkpoint saved (e.g., `Models/attention_model_100.pt` or edit the path in `onxx_converter.py`).
-2. Run the converter:
-   ```bash
-   python onxx_converter.py
-   ```
-This generates `ddpm_mnist.onnx` and `noise_schedule.json` in the root folder.
+### 2. Export to ONNX
+Set the checkpoint path at the top of the face converter, or inside `export()` in the digit converter, then run from the project root:
+```bash
+python -m Models.onxx_converter
+python -m Models.onxx_converter_face
+```
+Each one writes an `.onnx` file and a schedule `.json` in the root folder. Move them into `Models/`.
 
+### 3. Make the small copies
+```bash
+pip install onnx onnxruntime numpy
+python Models/optimize_onnx.py
+```
+Push the result, and the page uses the new models.
+
+### Opening the page without a server
+Browsers do not let a page opened by double-click read its own model files. To allow it on your computer, run this once, then double-click `index.html`:
+```bash
+python frontend/build_offline.py
+```
+
+---
+
+## References
+- Ho, Jain, Abbeel: [Denoising Diffusion Probabilistic Models](https://arxiv.org/abs/2006.11239), 2020
+- Lu et al.: [DPM-Solver++: Fast Solver for Guided Sampling of Diffusion Probabilistic Models](https://arxiv.org/abs/2211.01095), 2022

@@ -11,6 +11,10 @@ data/*
 !data/grid.png
 !data/Male.gif
 !data/Female.gif
+!data/demo.gif
+!data/faces_8_steps.gif
+!data/faces_grid.png
+!data/steps_compare.png
 
 !Models/ddpm_mnist.onnx
 !Models/ddpm_face.onnx
@@ -19,3 +23,7 @@ data/*
 
 !Models/onxx_converter_face.py
 !Models/onxx_converter.py
+!Models/ddpm_face_int8.onnx
+!Models/ddpm_mnist_fp16.onnx
+!Models/optimize_onnx.py
+frontend/offline/
