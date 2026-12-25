@@ -102,7 +102,7 @@
         <p>At each step the network predicts the noise, a part of it is removed, and a little fresh noise is added back. Drag the slider under the image to go through the steps.</p>
       </div>
       <div>
-        <h3>It takes 8 steps, not 1000</h3>
+        <h3>It takes 25 steps, not 1000</h3>
         <p>The original loop calls the network 1000 times. DPM-Solver++ takes larger steps, corrects each one with the previous prediction, and skips the early part that is still almost pure noise. The trained weights are the same.</p>
       </div>
     </div>
@@ -110,7 +110,7 @@
     <table>
       <thead><tr><th>Face model</th><th>Original page</th><th>This page</th></tr></thead>
       <tbody>
-        <tr><td>Network calls for one image</td><td>1000</td><td>8</td></tr>
+        <tr><td>Network calls for one image</td><td>1000</td><td>25, or any choice from 6 to 1000</td></tr>
         <tr><td>Model download</td><td>95 MB</td><td>24 MB, weights stored as 8-bit</td></tr>
         <tr><td>Runs on</td><td>One processor thread</td><td>Graphics card, or several processor threads</td></tr>
       </tbody>

@@ -11,7 +11,6 @@ again after changing a model or one of the scripts listed below:
 import base64
 import json
 import os
-import shutil
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT  = os.path.join(ROOT, "frontend", "offline")
@@ -38,8 +37,7 @@ def write(name, text):
 
 
 def main():
-    shutil.rmtree(OUT, ignore_errors=True)
-    os.makedirs(OUT)
+    os.makedirs(OUT, exist_ok=True)
     for i, name in enumerate(FILES):
         with open(os.path.join(ROOT, name), "rb") as f:
             data = base64.b64encode(f.read()).decode("ascii")

@@ -160,7 +160,7 @@ async function run({ job, mode, label, steps, seed }) {
   const entry = await load(mode);
   const { cfg, sch } = entry;
   const start = performance.now();
-  const showEvery = steps > 100 ? 10 : 1;
+  const showEvery = Math.max(1, steps / 50);   // the page keeps 50 pictures
   let shownAt = 0;
 
   const options = {

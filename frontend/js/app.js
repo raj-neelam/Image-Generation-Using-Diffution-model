@@ -8,15 +8,19 @@ const MODES = {
 };
 const SPEEDS = [
   { steps: 6,    name: 'Quick' },
-  { steps: 8,    name: 'Standard' },
-  { steps: 14,   name: 'Careful' },
-  { steps: 1000, name: 'Original DDPM' },
+  { steps: 14,   name: 'Standard' },
+  { steps: 25,   name: 'Balanced' },
+  { steps: 50,   name: 'Careful' },
+  { steps: 100,  name: 'Fine' },
+  { steps: 250,  name: 'Long' },
+  { steps: 500,  name: 'Very long' },
+  { steps: 1000, name: 'Original' },
 ];
-const KEEP_FRAMES = 50;    // frames kept for the slider in the 1000-step loop
+const KEEP_FRAMES = 50;    // pictures kept for the slider
 const SHELF_LIMIT = 24;
 
 const state = {
-  mode: 'face', view: 'guess', steps: 8, digit: 3,
+  mode: 'face', view: 'guess', steps: 25, digit: 3,
   engines: {},             // what the worker reported for each model
   job: 0, running: false,
   current: null,           // the run shown on the main canvas
@@ -77,8 +81,7 @@ function refresh() {
     const steps = +b.dataset.steps;
     b.setAttribute('aria-checked', steps === state.steps);
     b.tabIndex = steps === state.steps ? 0 : -1;
-    b.querySelector('small').textContent =
-      `${steps} steps` + (engine ? `, ${duration(steps * engine.msPerStep)}` : '');
+    b.querySelector('.time').textContent = engine ? duration(steps * engine.msPerStep) : '';
   });
   $('digit-field').hidden = mode !== 'digit';
 
@@ -187,17 +190,18 @@ const handlers = {
   frame(msg) {
     const run = state.current;
     if (!run || msg.job !== run.job) return;
-    const every = msg.total > 100 ? msg.total / KEEP_FRAMES : 1;
+    const every = Math.max(1, msg.total / KEEP_FRAMES);
     const last = run.frames.at(-1);
     // Between two kept frames, the newest one only replaces itself.
     if (last && last.extra) run.frames.pop();
     msg.extra = msg.step % every !== 0 && msg.step !== 1 && msg.step !== msg.total;
     run.frames.push(msg);
-    // The first guess of a short run is still noise, so the last picture stays.
-    // It can be seen with the slider afterwards.
-    if (msg.step > 1 || msg.total > 100) showFrame(run.frames.length - 1);
+    // The earliest guesses are still noise, so the last picture stays until a
+    // face shows. The slider has them all afterwards.
+    const tooEarly = state.view === 'guess' && msg.t > 750;
+    if (!tooEarly) showFrame(run.frames.length - 1);
     const left = (msg.elapsed / msg.step) * (msg.total - msg.step);
-    $('status').textContent = `Step ${msg.step} of ${msg.total}` + (left > 3000 ? `, ${duration(left)} left.` : '.');
+    $('status').textContent = `Step ${msg.step} of ${msg.total}` + (tooEarly && msg.total > 100 ? ', still mostly noise' : '') + (left > 3000 ? `, ${duration(left)} left.` : '.');
   },
   finished({ job, stopped, elapsed }) {
     const run = state.current;
@@ -353,7 +357,11 @@ SPEEDS.forEach(({ steps, name }, i) => {
   const b = document.createElement('button');
   b.setAttribute('role', 'radio');
   b.dataset.steps = steps;
-  b.append(name, document.createElement('small'));
+  const count = document.createElement('small');
+  count.textContent = `${steps} steps`;
+  const time = document.createElement('small');
+  time.className = 'time';
+  b.append(name, count, time);
   b.onclick = () => { state.steps = steps; refresh(); };
   b.onkeydown = (e) => {
     const move = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];

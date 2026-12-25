@@ -40,9 +40,17 @@ function prepareSchedule(raw) {
 // overall colours. The timesteps after it, where the image is still almost pure
 // noise, are skipped: the rest start where noise is 15 times the signal, and
 // get closer together near the end, where fine detail appears.
+// Long runs have calls to spare, so they spread evenly over all timesteps:
+// 500 steps means every second one.
 const START_RATIO = 15;
+const EVEN_FROM = 200;
 function pickTimesteps(sch, count) {
   const T = sch.a.length;
+  if (count >= EVEN_FROM) {
+    const even = Array.from({ length: count }, (_, i) => Math.round(T - 1 - i * T / count));
+    even[count - 1] = 0;
+    return even;
+  }
   const ratio = sch.a.map((v, i) => sch.s[i] / v);
   const hi = START_RATIO ** (1 / 7);
   const lo = ratio[3] ** (1 / 7);
@@ -54,6 +62,7 @@ function pickTimesteps(sch, count) {
     const next = Math.min(j + 1, T - 1);
     picked.add(target - ratio[j] <= ratio[next] - target ? j : next);
   }
+  for (let t = 4; picked.size < count; t++) picked.add(t);   // two targets can round to one timestep
   return [...picked].sort((p, q) => q - p);
 }
 

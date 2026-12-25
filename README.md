@@ -19,9 +19,9 @@ There is nothing to install and no server behind it. The page downloads the mode
 
 Training adds noise to images step by step until only noise is left (the forward process). The network learns to predict that noise, so it can be removed again, one step at a time (the reverse process).
 
-Here six faces appear in 8 steps. The top row is the image being denoised, and the bottom row is what the network thinks the finished image will be:
+Here six faces appear in 14 steps. The top row is the image being denoised, and the bottom row is what the network thinks the finished image will be:
 
-![Six faces being denoised in 8 steps](./data/faces_8_steps.gif)
+![Six faces being denoised in 14 steps](./data/faces_denoising.gif)
 
 The original 1000-step process, from $t = 1000$ down to $t = 0$:
 
@@ -31,7 +31,7 @@ The original 1000-step process, from $t = 1000$ down to $t = 0$:
 
 ### Generated faces
 
-32 consecutive results at 8 steps, not hand-picked:
+32 consecutive results at 25 steps, not hand-picked:
 
 ![Grid of 32 generated faces](./data/faces_grid.png)
 
@@ -43,13 +43,13 @@ The original 1000-step process, from $t = 1000$ down to $t = 0$:
 
 ---
 
-## From 15 Minutes to 5 Seconds per Face
+## From 15 Minutes to 13 Seconds per Face
 
-The first version of the page called the network 1000 times for every face. On a 4-core test machine without a graphics card that took about 15 minutes. The same trained weights now need about 5 seconds there, with no retraining.
+The first version of the page called the network 1000 times for every face. On a 4-core test machine without a graphics card that took about 15 minutes. The same trained weights now need about 13 seconds there at the default setting, with no retraining.
 
 | | First version | Now |
 | :--- | :--- | :--- |
-| **Network calls per image** | 1000 | 8 |
+| **Network calls per image** | 1000 | 25 by default |
 | **Sampler** | DDPM | DPM-Solver++ (2M, stochastic) |
 | **Face model download** | 95 MB | 24 MB |
 | **Runs on** | One processor thread | Graphics card (WebGPU), or several processor threads |
@@ -58,19 +58,26 @@ The first version of the page called the network 1000 times for every face. On a
 - **No time spent on pure noise.** After the first call, the sampler skips the timesteps where the image is still almost only noise, and spends its calls where the face takes shape.
 - **8-bit weights.** The face weights are stored as 8-bit integers and turned back into 32-bit floats when the model loads. The output of the network changes by about 0.2%. Fewer than 8 bits visibly changed the faces, so it stops there.
 
-### How few steps are enough?
+### How many steps are enough?
+
+The page offers these choices, with 25 as the default. The times are for one face on the same test machine; the page shows the expected time on yours.
+
+| Choice | Steps | Time | How the steps are picked |
+| :--- | :---: | :---: | :--- |
+| Quick | 6 | 3 s | Early noise skipped |
+| Standard | 14 | 7 s | Early noise skipped |
+| **Balanced** | **25** | **13 s** | Early noise skipped |
+| Careful | 50 | 26 s | Early noise skipped |
+| Fine | 100 | 51 s | Early noise skipped |
+| Long | 250 | 2 min | Every 4th timestep |
+| Very long | 500 | 4 min | Every 2nd timestep |
+| Original | 1000 | 9 min | The original DDPM loop |
 
 Each column starts from the same noise:
 
-![The same faces made with 8, 6, 5, 4 and 3 steps](./data/steps_compare.png)
+![The same seeds with 250, 100, 25, 14, 6, 5, 4 and 3 steps](./data/steps_compare.png)
 
-| Steps | 20, without skipping | 14 | **8** | 6 | 5 | 4 | 3 |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Distance to real training faces** (lower is better) | 51 | 32 | **23** | 19 | 30 | 81 | broken |
-
-Quality holds down to 6 steps, starts to slip at 5 and is clearly worse at 4. The page uses 8 to stay on the safe side, and also offers 6, 14 and the original 1000.
-
-<sub>Distance: kernel distance between 48 generated and 48 training images, summed over six feature levels of the face U-Net itself. It is useful for comparing rows here, not for comparing with FID or KID scores from papers.</sub>
+More steps give a *different* face, not a clearly better one. In a comparison with real training faces, nothing from 14 to 500 steps stood out. Quality starts to slip at 5 steps, is clearly worse at 4, and breaks at 3. The long runs are there to show the original process.
 
 ---
 

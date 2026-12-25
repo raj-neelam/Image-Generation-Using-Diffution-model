@@ -12,7 +12,7 @@ data/*
 !data/Male.gif
 !data/Female.gif
 !data/demo.gif
-!data/faces_8_steps.gif
+!data/faces_denoising.gif
 !data/faces_grid.png
 !data/steps_compare.png
 
